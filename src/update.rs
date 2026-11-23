@@ -74,6 +74,8 @@ impl Install {
     }
 }
 
+const GITHUB_API: &str = "https://api.github.com";
+
 #[derive(Clone)]
 pub struct Updater {
     inner: Arc<Inner>,
@@ -81,6 +83,7 @@ pub struct Updater {
 
 struct Inner {
     repo: String,
+    api: String,
     cache: Option<PathBuf>,
     current: Mutex<Option<String>>,
     state: Mutex<State>,
@@ -100,10 +103,23 @@ impl Updater {
         Updater::build(repo.into(), current, Some(dir))
     }
 
+    pub fn with_api(
+        api: impl Into<String>,
+        repo: impl Into<String>,
+        current: Option<String>,
+    ) -> Updater {
+        let mut updater = Updater::build(repo.into(), current, None);
+        if let Some(inner) = Arc::get_mut(&mut updater.inner) {
+            inner.api = api.into().trim_end_matches('/').to_string();
+        }
+        updater
+    }
+
     fn build(repo: String, current: Option<String>, cache: Option<PathBuf>) -> Updater {
         Updater {
             inner: Arc::new(Inner {
                 repo,
+                api: GITHUB_API.to_string(),
                 cache,
                 current: Mutex::new(current),
                 state: Mutex::new(State::Unchecked),
@@ -155,7 +171,8 @@ impl Updater {
         let me = self.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let outcome = latest(&me.inner.repo, me.inner.cache.as_deref());
+            let url = format!("{}/repos/{}/releases/latest", me.inner.api, me.inner.repo);
+            let outcome = latest_from(&url, &me.inner.repo, me.inner.cache.as_deref());
             let current = me.current();
             *lock(&me.inner.state) = match outcome {
                 Ok(r) => judge(r, current.as_deref()),
@@ -295,7 +312,7 @@ pub fn fetch_text(url: &str, limit: u64) -> Result<String, String> {
 }
 
 pub fn latest(repo: &str, cache: Option<&Path>) -> Result<Release, String> {
-    latest_from(&format!("https://api.github.com/repos/{repo}/releases/latest"), repo, cache)
+    latest_from(&format!("{GITHUB_API}/repos/{repo}/releases/latest"), repo, cache)
 }
 
 fn latest_from(url: &str, repo: &str, cache: Option<&Path>) -> Result<Release, String> {
@@ -654,6 +671,34 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_check_reads_the_release_from_the_given_api() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut buf = [0u8; 2048];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                let ok = head.starts_with("GET /repos/o/r/releases/latest ");
+                let body = if ok { r#"{"tag_name":"v2.0.0"}"# } else { "{}" };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let updater = Updater::with_api(format!("http://{addr}/"), "o/r", Some("1.0.0".into()));
+        updater.check(&egui::Context::default());
+        let started = std::time::Instant::now();
+        while updater.busy() && started.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(matches!(updater.state(), State::Newer(r) if r.version == "2.0.0"));
     }
 
     #[test]

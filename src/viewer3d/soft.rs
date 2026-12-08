@@ -325,7 +325,7 @@ pub(super) fn render<M: Material>(viewer: &Viewer<M>, width: usize, height: usiz
                 }
             }
             let [r, g, b] = sum.map(|v| (v / n * 255.0 + 0.5) as u8);
-            out.pixels[y * width + x] = Color32::from_rgb(r, g, b);
+            out.pixels_mut()[y * width + x] = Color32::from_rgb(r, g, b);
         }
     }
     out

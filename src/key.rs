@@ -123,7 +123,9 @@ impl Key {
         }
         if !self.label.is_empty() {
             let (label, enabled) = (self.label.clone(), self.enabled);
-            resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label.clone()));
+            resp.widget_info(move || {
+                egui::WidgetInfo::labeled(egui::Role::Button, enabled, label.clone())
+            });
         }
         resp
     }

@@ -76,7 +76,7 @@ fn rect() -> Rect {
 }
 
 fn pixel(image: &ColorImage, at: Pos2) -> Color32 {
-    image.pixels[at.y as usize * image.size[0] + at.x as usize]
+    image.pixels()[at.y as usize * image.resolution()[0] + at.x as usize]
 }
 
 fn bench() -> Arc<Scene<Finish>> {
@@ -141,10 +141,10 @@ fn ray_query_and_the_compute_bvh_trace_the_same_picture() {
     };
     let compute = traced(false).expect("compute tracer");
     let mut sum = 0u64;
-    for (a, b) in hardware.pixels.iter().zip(&compute.pixels) {
+    for (a, b) in hardware.pixels().iter().zip(compute.pixels()) {
         sum += (0..3).map(|k| (a[k] as i32 - b[k] as i32).unsigned_abs() as u64).sum::<u64>();
     }
-    let mean = sum as f32 / (hardware.pixels.len() * 3) as f32;
+    let mean = sum as f32 / (hardware.pixels().len() * 3) as f32;
     assert!(mean < 1.0, "mean difference {mean}");
 }
 
@@ -167,7 +167,7 @@ fn a_traced_section_is_capped() {
         }
         let image = cut_cube().render_gpu(SIZE[0], SIZE[1]).expect("traced");
         let orange =
-            image.pixels.iter().filter(|p| p.r() > 120 && p.g() > 50 && p.b() < 50).count();
+            image.pixels().iter().filter(|p| p.r() > 120 && p.g() > 50 && p.b() < 50).count();
         assert!(orange > 1000, "hardware {hardware}: {orange} cap pixels");
     }
 }
@@ -200,7 +200,7 @@ fn a_traced_ghost_shows_what_is_behind_it_and_a_hidden_part_is_gone() {
         let gone = base.looks(hidden).render_gpu(SIZE[0], SIZE[1]).unwrap();
         let bg = viewer3d::BACKGROUND;
         let near = |p: &Color32| (0..3).all(|k| (p[k] as i32 - bg[k] as i32).abs() <= 1);
-        assert!(gone.pixels.iter().all(near), "hardware {hardware}");
+        assert!(gone.pixels().iter().all(near), "hardware {hardware}");
     }
 }
 
@@ -226,7 +226,7 @@ fn lines_are_drawn_over_a_traced_picture() {
     let row = SIZE[1] / 2;
     let green = (0..SIZE[0])
         .filter(|x| {
-            let p = image.pixels[row * SIZE[0] + x];
+            let p = image.pixels()[row * SIZE[0] + x];
             p.g() > 200 && p.r() < 60 && p.b() < 60
         })
         .count();
@@ -280,7 +280,7 @@ fn the_traversal_heatmap_lights_up_geometry_and_leaves_empty_space_alone() {
             (0..3).any(|k| (block[k] as i32 - bg[k] as i32).abs() > 20),
             "hardware {hardware}: {block:?}"
         );
-        assert_eq!(image.pixels[0], bg, "hardware {hardware}");
+        assert_eq!(image.pixels()[0], bg, "hardware {hardware}");
     }
 }
 
@@ -294,12 +294,12 @@ fn render_gpu_without_a_trace_is_the_raster_view() {
     let gpu = viewer.render_gpu(SIZE[0], SIZE[1]).unwrap();
     let soft = viewer.render_soft(SIZE[0], SIZE[1]);
     let far = gpu
-        .pixels
+        .pixels()
         .iter()
-        .zip(&soft.pixels)
+        .zip(soft.pixels())
         .filter(|(a, b)| (0..3).any(|k| (a[k] as i32 - b[k] as i32).abs() > 40))
         .count();
-    assert!(far < gpu.pixels.len() / 50, "{far} pixels differ");
+    assert!(far < gpu.pixels().len() / 50, "{far} pixels differ");
 }
 
 #[test]

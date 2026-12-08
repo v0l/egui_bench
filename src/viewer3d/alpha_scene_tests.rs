@@ -88,9 +88,9 @@ fn viewer(scene: Scene<AlphaMaterial>) -> Viewer<AlphaMaterial> {
     .edges(false)
 }
 fn maximum(a: &egui::ColorImage, b: &egui::ColorImage) -> u8 {
-    a.pixels
+    a.pixels()
         .iter()
-        .zip(&b.pixels)
+        .zip(b.pixels())
         .flat_map(|(a, b)| {
             a.to_array()
                 .into_iter()
@@ -202,17 +202,17 @@ fn gcad_alpha_masks_depth_and_matches_uniform_blend_reference() {
             true,
         )));
         let front = mixed
-            .pixels
+            .pixels()
             .iter()
-            .zip(&opaque.pixels)
-            .zip(&background.pixels)
+            .zip(opaque.pixels())
+            .zip(background.pixels())
             .filter(|((m, o), b)| m == o && o != b)
             .count();
         let back = mixed
-            .pixels
+            .pixels()
             .iter()
-            .zip(&opaque.pixels)
-            .zip(&background.pixels)
+            .zip(opaque.pixels())
+            .zip(background.pixels())
             .filter(|((m, o), b)| m == b && o != b)
             .count();
         assert!(

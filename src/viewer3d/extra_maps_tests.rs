@@ -201,21 +201,21 @@ fn gcad_extra_maps_gpu_matches_uniform_references() {
                 )
                 .render_gpu(64, 64)
                 .unwrap();
-                for (a, b) in actual.pixels.iter().zip(&reference.pixels) {
+                for (a, b) in actual.pixels().iter().zip(reference.pixels()) {
                     for (a, b) in a.to_array().into_iter().zip(b.to_array()) {
                         maximum = maximum.max(a.abs_diff(b));
                     }
                 }
-                compared += actual.pixels.len();
+                compared += actual.pixels().len();
                 for (slot, map) in [(255, texel), (ao, [255; 3])].into_iter().enumerate() {
                     let control =
                         viewer(scene(factor, strength, Some((map.0, map.1, explicit))), 1.)
                             .render_gpu(64, 64)
                             .unwrap();
                     controls[slot] += actual
-                        .pixels
+                        .pixels()
                         .iter()
-                        .zip(&control.pixels)
+                        .zip(control.pixels())
                         .filter(|(a, b)| a != b)
                         .count();
                 }
@@ -273,9 +273,9 @@ fn gcad_extra_maps_gpu_matches_uniform_references() {
         .render_gpu(16, 16)
         .unwrap();
     let error = bounded
-        .pixels
+        .pixels()
         .iter()
-        .zip(&reference.pixels)
+        .zip(reference.pixels())
         .flat_map(|(a, b)| {
             a.to_array()
                 .into_iter()
@@ -285,9 +285,9 @@ fn gcad_extra_maps_gpu_matches_uniform_references() {
         .max()
         .unwrap();
     let changed = bounded
-        .pixels
+        .pixels()
         .iter()
-        .zip(&unbounded.pixels)
+        .zip(unbounded.pixels())
         .filter(|(a, b)| a != b)
         .count();
     assert!(

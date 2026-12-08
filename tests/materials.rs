@@ -91,7 +91,7 @@ fn rect() -> Rect {
 }
 
 fn pixel(image: &ColorImage, at: Pos2) -> Color32 {
-    image.pixels[at.y as usize * image.size[0] + at.x as usize]
+    image.pixels()[at.y as usize * image.resolution()[0] + at.x as usize]
 }
 
 fn dark() -> Lighting {
@@ -177,14 +177,14 @@ fn rendered(viewer: Viewer<Kind>, state: egui_wgpu::RenderState) -> ColorImage {
 
 fn difference(a: &ColorImage, b: &ColorImage) -> (f32, f32) {
     let (mut sum, mut far) = (0u64, 0usize);
-    for (p, q) in a.pixels.iter().zip(&b.pixels) {
+    for (p, q) in a.pixels().iter().zip(b.pixels()) {
         let d = (0..3).map(|k| (p[k] as i32 - q[k] as i32).unsigned_abs()).max().unwrap_or(0);
         sum += d as u64;
         if d > 40 {
             far += 1;
         }
     }
-    let n = a.pixels.len() as f32;
+    let n = a.pixels().len() as f32;
     (sum as f32 / n, far as f32 / n)
 }
 

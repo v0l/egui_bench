@@ -140,8 +140,8 @@ fn gcad_explicit_real_atlas_matches_separate_chart_references() {
             .expect("reference render requires GPU");
         let mut material_pixels = 0;
         let mut worst = (0, 0, [0; 4], [0; 4]);
-        for (index, (a, b)) in actual.pixels.iter().zip(&expected.pixels).enumerate() {
-            if *b != expected.pixels[0] {
+        for (index, (a, b)) in actual.pixels().iter().zip(expected.pixels()).enumerate() {
+            if *b != expected.pixels()[0] {
                 material_pixels += 1;
             }
             for (x, y) in a.to_array().into_iter().zip(b.to_array()) {
@@ -260,11 +260,11 @@ fn gcad_explicit_renderer_matches_legacy_constant_material_without_double_decode
     let b = explicit
         .render_gpu(96, 96)
         .expect("explicit render requires GPU");
-    assert_eq!(a.pixels.len(), b.pixels.len());
+    assert_eq!(a.pixels().len(), b.pixels().len());
     let mut different_background = 0;
     let mut max_error = 0;
-    for (pa, pb) in a.pixels.iter().zip(&b.pixels) {
-        if *pa != a.pixels[0] {
+    for (pa, pb) in a.pixels().iter().zip(b.pixels()) {
+        if *pa != a.pixels()[0] {
             different_background += 1;
         }
         for (x, y) in pa.to_array().into_iter().zip(pb.to_array()) {
@@ -281,7 +281,7 @@ fn gcad_explicit_renderer_matches_legacy_constant_material_without_double_decode
     );
     println!(
         "Candidate renderer: {} pixels compared, {} material pixels, maximum byte error {}",
-        a.pixels.len(),
+        a.pixels().len(),
         different_background,
         max_error
     );
@@ -312,7 +312,7 @@ fn gcad_explicit_renderer_matches_legacy_constant_material_without_double_decode
             .expect("supplied level render requires GPU");
         let mut green = 0;
         let mut error = 0;
-        for (original, actual) in a.pixels.iter().zip(&rendered.pixels) {
+        for (original, actual) in a.pixels().iter().zip(rendered.pixels()) {
             let [r, g, b, _] = actual.to_array();
             if g as u16 > r as u16 + 16 && g as u16 > b as u16 + 16 {
                 green += 1;

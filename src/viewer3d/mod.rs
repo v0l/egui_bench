@@ -1273,9 +1273,9 @@ mod tests {
             Arc::new(Scene { surfaces: vec![square(0, 0.0)], radius: 2.0, ..Default::default() });
         let top = Camera { pitch: 1.5699, yaw: 0.0, ..Camera::default() };
         let lit = Viewer::new(scene.clone(), top).render_soft(64, 48);
-        assert_ne!(lit.pixels[24 * 64 + 32], BACKGROUND);
-        assert_eq!(lit.pixels[0], BACKGROUND);
+        assert_ne!(lit.pixels()[24 * 64 + 32], BACKGROUND);
+        assert_eq!(lit.pixels()[0], BACKGROUND);
         let hidden = Viewer::new(scene, top).looks(vec![Look::HIDDEN]).render_soft(64, 48);
-        assert!(hidden.pixels.iter().all(|p| *p == BACKGROUND));
+        assert!(hidden.pixels().iter().all(|p| *p == BACKGROUND));
     }
 }

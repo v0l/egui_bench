@@ -242,7 +242,6 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, options: &[(T, &s
     const GAP: f32 = 20.0;
 
     let width = ui.available_width();
-    let left = ui.cursor().left();
     let mut changed = false;
     // Laid out first so the tabs can be set in rows: one that does not fit goes on the next row.
     let mut placed = Vec::with_capacity(options.len());
@@ -260,6 +259,7 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, options: &[(T, &s
     let rows = row + 1;
     let height = rows as f32 * (TAB_H + MARK_H);
     let (strip, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    let left = strip.left();
     let mut marks = Vec::with_capacity(options.len());
     for (i, (value, galley, x, row, w)) in placed.into_iter().enumerate() {
         let top = strip.top() + row as f32 * (TAB_H + MARK_H);
@@ -347,14 +347,14 @@ pub fn segments<T: PartialEq + Copy>(
     options: &[(T, &str, Option<usize>)],
 ) -> bool {
     const PAD: f32 = 26.0;
+    const STEP: f32 = crate::key::KEY_H - 1.0;
     let mut changed = false;
-    let left = ui.cursor().left();
     let width = ui.available_width();
-    let top = ui.cursor().top();
+    let mut placed = Vec::with_capacity(options.len());
     let mut x = 0.0f32;
     let mut row = 0usize;
     let mut right = 0.0f32;
-    for (n, (value, label, count)) in options.iter().enumerate() {
+    for (value, label, count) in options {
         let on = *current == *value;
         let tint = if on { READOUT } else { LEGEND };
         let mut job = egui::text::LayoutJob::default();
@@ -388,11 +388,16 @@ pub fn segments<T: PartialEq + Copy>(
             x = 0.0;
             row += 1;
         }
-        let rect = Rect::from_min_size(
-            Pos2::new(left + x, top + row as f32 * (crate::key::KEY_H - 1.0)),
-            Vec2::new(w, h.max(crate::key::KEY_H)),
-        );
-        let resp = ui.interact(rect, ui.scope_id().with(("segment", n)), Sense::click());
+        let at = Vec2::new(x, row as f32 * STEP);
+        placed.push((value, galley, tint, on, at, Vec2::new(w, h.max(crate::key::KEY_H))));
+        right = right.max(x + w);
+        x += w - 1.0;
+    }
+    let size = Vec2::new(right + 1.0, (row + 1) as f32 * STEP + 1.0);
+    let (strip, block) = ui.allocate_exact_size(size, Sense::hover());
+    for (n, (value, galley, tint, on, at, size)) in placed.into_iter().enumerate() {
+        let rect = Rect::from_min_size(strip.min + at, size);
+        let resp = ui.interact(rect, block.id.with(("segment", n)), Sense::click());
         if ui.is_rect_visible(rect) {
             let p = ui.painter();
             let fill = if on {
@@ -421,17 +426,7 @@ pub fn segments<T: PartialEq + Copy>(
             *current = *value;
             changed = true;
         }
-        right = right.max(x + w);
-        x += w - 1.0;
     }
-    let rows = row + 1;
-    ui.allocate_rect(
-        Rect::from_min_max(
-            Pos2::new(left, top),
-            Pos2::new(left + right + 1.0, top + rows as f32 * (crate::key::KEY_H - 1.0) + 1.0),
-        ),
-        Sense::hover(),
-    );
     changed
 }
 
@@ -482,5 +477,104 @@ mod tests {
         frame(&ctx, &mut pick, click(true));
         frame(&ctx, &mut pick, click(false));
         assert_eq!(pick, Pick::Some);
+    }
+
+    fn texts_after_lead(width: f32, lead: f32, control: impl Fn(&mut Ui)) -> Vec<(String, Rect)> {
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 400.0));
+        let ctx = egui::Context::default();
+        crate::install(&ctx);
+        ctx.run_frame(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.allocate_exact_size(Vec2::new(lead, 20.0), Sense::hover());
+                control(ui);
+            });
+        })
+        .shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            egui::Shape::Text(t) => {
+                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                Some((t.galley.text().to_string(), rect))
+            }
+            _ => None,
+        })
+        .collect()
+    }
+
+    type Row = (&'static str, fn(&mut Ui));
+
+    #[test]
+    fn a_row_control_that_does_not_fit_after_other_widgets_starts_a_new_row() {
+        let controls: [Row; 2] = [
+            ("segments", |ui| {
+                let mut on = false;
+                segments(ui, &mut on, &[(false, "free", None), (true, "snap", None)]);
+            }),
+            ("tabs", |ui| {
+                let mut on = false;
+                tabs(ui, &mut on, &[(false, "free"), (true, "snap")]);
+            }),
+        ];
+        for (name, control) in controls {
+            for width in [390.0f32, 1280.0] {
+                for room in (0..200).step_by(5) {
+                    let texts = texts_after_lead(width, width - 16.0 - room as f32, control);
+                    assert_eq!(texts.len(), 2, "{name} {width} {room}: {texts:?}");
+                    let (a, b) = (texts[0].1, texts[1].1);
+                    assert!(
+                        a.right() <= width && b.right() <= width,
+                        "{name} at {width} with {room} left is off screen: {texts:?}"
+                    );
+                    assert!(
+                        (a.center().y - b.center().y).abs() < 1.0,
+                        "{name} at {width} with {room} left is split: {texts:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn two_segment_controls_in_one_row_are_picked_apart() {
+        let ctx = egui::Context::default();
+        crate::install(&ctx);
+        let mut picks = (false, false);
+        let run = |picks: &mut (bool, bool), events: Vec<egui::Event>| {
+            let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 200.0));
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            ctx.run_frame(input, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    segments(ui, &mut picks.0, &[(false, "pan", None), (true, "via", None)]);
+                    segments(ui, &mut picks.1, &[(false, "free", None), (true, "snap", None)]);
+                });
+            })
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::Shape::Text(t) => Some(t.galley.rect.translate(t.pos.to_vec2())),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+        };
+        let at = run(&mut picks, vec![])[3].center();
+        for pressed in [true, false] {
+            let button = egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            run(&mut picks, vec![egui::Event::PointerMoved(at), button]);
+        }
+        assert_eq!(picks, (false, true));
+    }
+
+    #[test]
+    fn a_row_control_that_fits_stays_on_the_row() {
+        let texts = texts_after_lead(600.0, 100.0, |ui| {
+            let mut on = false;
+            segments(ui, &mut on, &[(false, "free", None), (true, "snap", None)]);
+        });
+        assert!(texts[0].1.left() > 100.0 && texts[0].1.top() < 30.0, "{texts:?}");
     }
 }

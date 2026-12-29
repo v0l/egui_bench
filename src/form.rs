@@ -191,6 +191,39 @@ pub fn clipboard_menu(response: Response) -> Response {
     response
 }
 
+pub fn link_menu(response: &Response, under: Option<(&str, bool)>) -> Option<String> {
+    let ctx = &response.ctx;
+    let key = response.id.with("link-menu");
+    if response.secondary_clicked() {
+        let picked = under.map(|(url, disguised)| (url.to_owned(), disguised));
+        ctx.data_mut(|d| match picked {
+            Some(p) => {
+                d.insert_temp(key, p);
+            }
+            None => d.remove::<(String, bool)>(key),
+        });
+    }
+    let (url, disguised) = ctx.data(|d| d.get_temp::<(String, bool)>(key))?;
+    let mut open = None;
+    egui::Popup::context_menu(response).show(|ui| {
+        ui.set_max_width((ui.ctx().content_rect().width() - 32.0).min(360.0));
+        ui.spacing_mut().interact_size.y = 32.0;
+        let tint = if disguised { theme::WARN } else { LEGEND };
+        let target = egui::RichText::new(&url).size(12.0).color(tint);
+        ui.add(egui::Label::new(target).wrap());
+        ui.separator();
+        if ui.button(legend("COPY LINK")).clicked() {
+            ui.ctx().copy_text(url.clone());
+            ui.close();
+        }
+        if ui.button(legend("OPEN LINK")).clicked() {
+            open = Some(url.clone());
+            ui.close();
+        }
+    });
+    open
+}
+
 fn select_all(ctx: &egui::Context, id: egui::Id) {
     use egui::text::{CCursor, CCursorRange};
     let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
@@ -212,6 +245,43 @@ pub fn footer(ui: &mut Ui, buttons: impl FnOnce(&mut Ui)) {
 #[cfg(test)]
 mod tests {
     use crate::RunFrame;
+
+    #[test]
+    fn a_right_click_on_a_link_offers_to_copy_the_whole_url() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        let url = "https://example.com/a?token=1";
+        let mut h = Harness::builder().with_size(egui::vec2(600.0, 400.0)).build_ui_state(
+            |ui, (ready, under): &mut (bool, bool)| {
+                if !*ready {
+                    crate::install(ui.ctx());
+                    *ready = true;
+                    return;
+                }
+                let size = egui::vec2(200.0, 100.0);
+                let (_, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "area"));
+                super::link_menu(&resp, under.then_some((url, false)));
+            },
+            (false, false),
+        );
+        h.run();
+        h.get_by_label("area").click_secondary();
+        h.run();
+        assert!(h.query_by_label("COPY LINK").is_none(), "no menu away from a link");
+        h.state_mut().1 = true;
+        h.get_by_label("area").click_secondary();
+        h.run();
+        h.state_mut().1 = false;
+        h.run();
+        h.get_by_label(url);
+        h.get_by_label("COPY LINK").click();
+        h.step();
+        let copied = h.output().platform_output.commands.iter().any(|c| {
+            matches!(c, egui::OutputCommand::CopyText(t) if t == url)
+        });
+        assert!(copied);
+    }
 
     #[test]
     fn select_all_covers_every_character_across_lines() {

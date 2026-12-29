@@ -30,8 +30,8 @@ pub mod prelude {
     pub use crate::browser::{Browser, Picked};
     pub use crate::comb::{Channel, Comb};
     pub use crate::form::{
-        choice, clipboard_menu, field, field_then, footer, modal_title, prose, row, row_help,
-        secret, switch,
+        choice, clipboard_menu, field, field_then, footer, link_menu, modal_title, prose, row,
+        row_help, secret, switch,
     };
     pub use crate::key::{KEY_H, Key, Look, busy};
     pub use crate::meter::{FADER_H, Fader, Threshold, VU_H, bar, progress, vu};

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `system::android::attach` connects copy, paste and open link to Android, which egui-winit keeps inside the app. `system::bridge` takes any other `System`.
 - `segments` and `tabs` that do not fit after other widgets in a wrapped row start a new row instead of drawing off screen, and two `segments` in one row no longer need `push_id`.
 
 ## 0.10.0

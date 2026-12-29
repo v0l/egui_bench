@@ -14,6 +14,7 @@ pub mod panel;
 pub mod readout;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod revision;
+pub mod system;
 pub mod table;
 pub mod text;
 pub mod theme;

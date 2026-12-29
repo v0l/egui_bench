@@ -23,6 +23,7 @@ gix = { version = "0.90", default-features = false, features = ["revision", "sha
 [dependencies]
 bytemuck = { version = "1.25", features = ["derive"], optional = true }
 egui = "0.37"
+log = "0.4"
 egui-wgpu = { version = "0.37", optional = true }
 flate2 = { version = "1.1.10", optional = true }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
@@ -33,6 +34,11 @@ ureq = { version = "3.4", optional = true }
 web-time = "1"
 wgpu = { version = "30", default-features = false, features = ["wgsl"], optional = true }
 zip = { version = "9.0.2", default-features = false, features = ["deflate"], optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_clipboard = "0.1"
+jni = "0.21"
+ndk-context = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

@@ -51,8 +51,7 @@ fn scene(
     explicit: bool,
     front: bool,
 ) -> Scene<AlphaMaterial> {
-    let mut scene = Scene::default();
-    scene.radius = 1.5;
+    let mut scene = Scene { radius: 1.5, ..Default::default() };
     scene
         .surfaces
         .push(quad(0., [0.1, 0.2, 0.8], material(0, 1., 0.)));

@@ -219,11 +219,10 @@ impl<M> Scene<M> {
             if !p.base_alpha.is_finite() || !(0.0..=1.0).contains(&p.base_alpha) {
                 return Err("material alpha factor must be finite and in 0..1");
             }
-            if let AlphaMode::Mask { cutoff } = p.alpha {
-                if !cutoff.is_finite() || !(0.0..=1.0).contains(&cutoff) {
+            if let AlphaMode::Mask { cutoff } = p.alpha
+                && (!cutoff.is_finite() || !(0.0..=1.0).contains(&cutoff)) {
                     return Err("material alpha cutoff must be finite and in 0..1");
                 }
-            }
         }
         for (&index, explicit) in &self.explicit_images {
             let base = self.images.get(index).ok_or("explicit image index is missing")?;
@@ -1038,7 +1037,7 @@ impl<M: Material> Viewer<M> {
             .flat_map(|(index, s)| {
                 let look = self.look(s.group);
                 let ghost = look.opacity < 1.0;
-                s.positions.chunks_exact(3).filter_map(move |t| {
+                s.positions.as_chunks::<3>().0.iter().filter_map(move |t| {
                     let corners = [look.place(t[0]), look.place(t[1]), look.place(t[2])];
                     hit_triangle(origin, direction, corners)
                         .filter(|d| kept(along(*d)))

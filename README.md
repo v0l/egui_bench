@@ -32,7 +32,7 @@ panel legends (uppercase, tracked out, silkscreen), mono semibold for figures
 
 ```toml
 [dependencies]
-egui_bench = "0.5"
+egui_bench = "0.11"
 ```
 
 ```rust,ignore
@@ -198,7 +198,7 @@ a choice is made, and `Picked::Cancelled` on cancel or escape.
 ### `viewer3d` - a 3D viewport (feature `viewer3d`)
 
 ```toml
-egui_bench = { version = "0.4", features = ["viewer3d"] }
+egui_bench = { version = "0.11", features = ["viewer3d"] }
 ```
 
 The shaded model view out of gcad and agentee: key and fill light, edges drawn at

@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
+- Breaking: `viewer3d` struct literals need the new fields. `Pbr` has `uv_transform`, `alpha`, `base_alpha` and `occlusion_strength`, `Surface` has `occlusion_map` and `emission_map`, and `Scene` has `explicit_images`. The defaults draw as before.
+- `viewer3d` draws occlusion and emission maps, opaque, masked and blended material alpha (`AlphaMode`), a shared UV transform, and explicit mip chains with sRGB or numeric sampling (`ExplicitImage`). These are GPU raster only; software drawing and tracing refuse them.
+- `link_menu` gives a link a right click menu to open or copy it.
 - `system::android::attach` connects copy, paste and open link to Android, which egui-winit keeps inside the app. `system::bridge` takes any other `System`.
 - `segments` and `tabs` that do not fit after other widgets in a wrapped row start a new row instead of drawing off screen, and two `segments` in one row no longer need `push_id`.
 

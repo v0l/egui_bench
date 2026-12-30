@@ -24,6 +24,7 @@ pub struct UploadedImage {
 /// All present maps in an explicit material must use this path. The existing
 /// renderer shares one sampler, so use the shortest chain's safe LOD bound.
 /// Slots are base colour, tangent normal and packed metallic/roughness.
+#[cfg(test)]
 pub fn explicit_material_lod(maps: [Option<&ExplicitImage>; 3]) -> Result<u32, &'static str> {
     explicit_material_lod_with_extras([maps[0], maps[1], maps[2], None, None])
 }

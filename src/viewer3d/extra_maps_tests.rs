@@ -24,8 +24,7 @@ fn scene(
     strength: f32,
     maps: Option<(u8, [u8; 3], bool)>,
 ) -> Scene<ExtraMaterial> {
-    let mut s = Scene::default();
-    s.radius = 1.5;
+    let mut s = Scene { radius: 1.5, ..Default::default() };
     s.surfaces.push(Surface {
         positions: vec![
             [-1., -1., 0.],

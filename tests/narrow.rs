@@ -215,7 +215,7 @@ fn markdown_wraps() {
         format!("| a | b |\n|---|---|\n| {LONG} | {WORD} |\n\n{LONG}\n\n- {LONG}"),
         format!("```rust\n{LONG}\n```\n\n{LONG}"),
         format!("[{LONG}]({WORD}) **{LONG}** `{WORD}` ~~{LONG}~~ *{LONG}*"),
-        format!("{WORD}"),
+        WORD.to_string(),
     ];
     for (n, text) in cases.iter().enumerate() {
         fits(&format!("markdown case {n}"), |ui| {

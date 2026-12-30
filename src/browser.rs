@@ -194,7 +194,7 @@ mod tests {
 
     fn pick(b: &mut Browser, label: &str) -> Picked {
         let ctx = context();
-        let (_, texts) = frame(&ctx, b, vec![]);
+        frame(&ctx, b, vec![]);
         let (_, texts) = frame(&ctx, b, vec![]);
         let at = texts
             .iter()

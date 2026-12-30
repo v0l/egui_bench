@@ -465,6 +465,6 @@ mod tests {
             events = transcript(ui, &mut cache, &[Message::new(Role::User, "hi")], Some("par"), None);
         });
         assert!(events.is_empty());
-        assert!(cache.len() >= 1);
+        assert!(!cache.is_empty());
     }
 }

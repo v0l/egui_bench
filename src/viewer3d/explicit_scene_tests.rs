@@ -59,8 +59,7 @@ fn gcad_explicit_real_atlas_matches_separate_chart_references() {
         normals.push([v[3], v[4], v[5]]);
         uvs.push([v[6], v[7]]);
     }
-    let mut atlas_scene: Scene = Scene::default();
-    atlas_scene.radius = 1.;
+    let mut atlas_scene: Scene = Scene { radius: 1., ..Default::default() };
     for slot in 0..3 {
         assert_eq!(fixture_u32(&mut reader), 4);
         let mut levels = Vec::new();
@@ -91,8 +90,7 @@ fn gcad_explicit_real_atlas_matches_separate_chart_references() {
         );
     }
     assert_eq!(reader.position() as usize, bytes.len());
-    let mut reference: Scene = Scene::default();
-    reference.radius = 1.;
+    let mut reference: Scene = Scene { radius: 1., ..Default::default() };
     for chart in 0..2 {
         let surface = Surface {
             positions: positions[chart * 3..chart * 3 + 3].to_vec(),
@@ -175,8 +173,7 @@ fn image(size: usize, colour: [u8; 4]) -> Image {
     }
 }
 fn scene(explicit: bool) -> Scene {
-    let mut scene = Scene::default();
-    scene.radius = 1.;
+    let mut scene = Scene { radius: 1., ..Default::default() };
     scene.surfaces.push(Surface {
         positions: vec![[-1., -1., 0.], [1., -1., 0.], [0., 1., 0.]],
         normals: vec![[0., 0., 1.]; 3],

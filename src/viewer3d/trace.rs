@@ -342,6 +342,15 @@ pub(super) fn supported(device: &wgpu::Device, adapter: &wgpu::Adapter) -> bool 
         && device.limits().max_storage_buffers_per_shader_stage >= 8
 }
 
+fn source(hardware: bool) -> String {
+    let shared = include_str!("trace.wgsl");
+    if hardware {
+        format!("enable wgpu_ray_query;\n{shared}\n{}", include_str!("trace_query.wgsl"))
+    } else {
+        format!("{shared}\n{}", include_str!("trace_bvh.wgsl"))
+    }
+}
+
 impl Tracer {
     pub(super) fn new(device: &wgpu::Device) -> Tracer {
         let hardware = device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
@@ -369,15 +378,7 @@ impl Tracer {
             label: Some("viewer3d trace"),
             entries: &entries,
         });
-        let source = if hardware {
-            format!(
-                "enable wgpu_ray_query;\n{}\n{}",
-                include_str!("trace.wgsl"),
-                include_str!("trace_query.wgsl")
-            )
-        } else {
-            format!("{}\n{}", include_str!("trace.wgsl"), include_str!("trace_bvh.wgsl"))
-        };
+        let source = source(hardware);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("viewer3d trace"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -781,6 +782,21 @@ impl Tracer {
 mod tests {
     use super::*;
     use crate::viewer3d::{IDENTITY, hit_triangle};
+
+    #[test]
+    fn both_tracing_shaders_are_valid() {
+        use wgpu::naga::{front::wgsl, valid};
+        for (hardware, needs) in
+            [(false, valid::Capabilities::empty()), (true, valid::Capabilities::RAY_QUERY)]
+        {
+            let source = source(hardware);
+            let module = wgsl::parse_str(&source)
+                .unwrap_or_else(|e| panic!("hardware {hardware}: {}", e.emit_to_string(&source)));
+            valid::Validator::new(valid::ValidationFlags::all(), needs)
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("hardware {hardware}: {}", e.emit_to_string(&source)));
+        }
+    }
 
     fn closest(
         nodes: &[Node],

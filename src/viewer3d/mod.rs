@@ -1087,11 +1087,11 @@ impl<M: Material> Viewer<M> {
             }
             if !gpu::installed() { return Some("UV transform requires GPU raster preview"); }
         }
-        if self.scene.uses_extra_maps() {
-            if !gpu::installed() { return Some("occlusion/emission maps require GPU preview"); }
+        if self.scene.uses_extra_maps() && !gpu::installed() {
+            return Some("occlusion/emission maps require GPU preview");
         }
-        if self.scene.uses_material_alpha() {
-            if !gpu::installed() { return Some("material alpha requires GPU preview"); }
+        if self.scene.uses_material_alpha() && !gpu::installed() {
+            return Some("material alpha requires GPU preview");
         }
         if !self.scene.explicit_images.is_empty() &&
             (self.mode == RenderMode::Traversal || (self.mode == RenderMode::Shaded && self.trace.is_some())) {

@@ -74,7 +74,7 @@ fn trace_ray(o: vec3<f32>, d: vec3<f32>, tmin: f32, tmax: f32, first_hit: bool, 
                     if u < 0.0 || v < 0.0 || u + v > 1.0 || t <= tmin || t >= best.t {
                         continue;
                     }
-                    if !accept(o, d, t, i, prim, first_hit) {
+                    if !accept(o, d, t, i, prim, vec2<f32>(u, v), first_hit, seed) {
                         continue;
                     }
                     best.found = true;

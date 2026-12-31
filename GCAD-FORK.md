@@ -12,8 +12,9 @@ This branch starts at upstream commit
 - Shared UV scale/offset for GPU raster material maps.
 - Renderer regression tests for the added paths.
 
-Default values retain the existing material behavior. Software rendering and
-tracing explicitly reject unsupported new material paths. Existing MIT and font
+Default values retain the existing material behavior. Software rendering
+rejects the new material paths, and tracing rejects UV transforms and explicit
+mip chains. Existing MIT and font
 OFL license notices remain unchanged. This branch does not publish a crates.io
 release; consumers should pin its exact Git revision.
 

@@ -28,6 +28,7 @@ struct Instance {
     light: vec4<f32>,
     glass: vec4<f32>,
     maps: vec4<u32>,
+    cover: vec4<f32>,
 }
 
 struct Hit {
@@ -44,6 +45,10 @@ const VISIBLE: u32 = 2u;
 const TEXTURED: u32 = 4u;
 const NORMAL_MAPPED: u32 = 8u;
 const METAL_ROUGH: u32 = 16u;
+const OCCLUDED: u32 = 32u;
+const GLOWING: u32 = 64u;
+const MASKED: u32 = 128u;
+const BLENDED: u32 = 256u;
 const STRIDE: u32 = 16u;
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -75,22 +80,57 @@ fn cutting() -> bool {
     return params.cap.w > 0.5;
 }
 
-fn accept(o: vec3<f32>, d: vec3<f32>, t: f32, index: u32, prim: u32, shadow: bool) -> bool {
+fn coverage(inst: Instance, base: u32, bary: vec2<f32>) -> f32 {
+    if (inst.refs.w & (MASKED | BLENDED)) == 0u {
+        return 1.0;
+    }
+    var alpha = inst.cover.x;
+    if (inst.refs.w & TEXTURED) != 0u {
+        let at = uv(base) * (1.0 - bary.x - bary.y) + uv(base + 1u) * bary.x + uv(base + 2u) * bary.y;
+        alpha *= sample_picture(inst.refs.y, at).a;
+    }
+    if (inst.refs.w & MASKED) != 0u {
+        return select(0.0, 1.0, alpha >= inst.cover.y);
+    }
+    return alpha;
+}
+
+fn accept(
+    o: vec3<f32>,
+    d: vec3<f32>,
+    t: f32,
+    index: u32,
+    prim: u32,
+    bary: vec2<f32>,
+    shadow: bool,
+    seed: ptr<function, u32>,
+) -> bool {
     if cutting() && dot(o + d * t, params.clip.xyz) > params.clip.w {
         return false;
     }
     let inst = instances[index];
-    let transmission = inst.glass.x;
-    if !shadow || (inst.surface.w >= 1.0 && transmission <= 0.0) {
-        return true;
+    let base = inst.refs.x + prim * 3u;
+    let cover = coverage(inst, base, bary);
+    if cover <= 0.0 {
+        return false;
     }
-    let albedo = fetch(inst.refs.x + prim * 3u, 6u);
+    if !shadow {
+        return cover >= 1.0 || rand(seed) < cover;
+    }
+    let transmission = inst.glass.x;
+    if inst.surface.w >= 1.0 && transmission <= 0.0 {
+        filtered *= 1.0 - cover;
+        return cover >= 1.0;
+    }
+    let albedo = fetch(base, 6u);
+    var passed = vec3<f32>(1.0);
     if inst.surface.w < 1.0 {
-        filtered *= (1.0 - GLASS_F0) * glass_tint(albedo, inst.surface.w);
+        passed *= (1.0 - GLASS_F0) * glass_tint(albedo, inst.surface.w);
     }
     if transmission > 0.0 {
-        filtered *= (1.0 - GLASS_F0) * transmission * (1.0 - inst.surface.z) * albedo;
+        passed *= (1.0 - GLASS_F0) * transmission * (1.0 - inst.surface.z) * albedo;
     }
+    filtered *= mix(vec3<f32>(1.0), passed, cover);
     return false;
 }
 
@@ -122,16 +162,11 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c < vec3<f32>(0.04045));
 }
 
-fn texel(picture: vec4<u32>, x: u32, y: u32) -> vec3<f32> {
-    let packed = texels[picture.x + y * picture.y + x];
-    return vec3<f32>(
-        f32(packed & 255u),
-        f32((packed >> 8u) & 255u),
-        f32((packed >> 16u) & 255u),
-    ) / 255.0;
+fn texel(picture: vec4<u32>, x: u32, y: u32) -> vec4<f32> {
+    return unpack4x8unorm(texels[picture.x + y * picture.y + x]);
 }
 
-fn sample_picture(index: u32, at: vec2<f32>) -> vec3<f32> {
+fn sample_picture(index: u32, at: vec2<f32>) -> vec4<f32> {
     let picture = pictures[index];
     let size = vec2<f32>(f32(picture.y), f32(picture.z));
     let p = at * size - 0.5;
@@ -157,6 +192,7 @@ struct Surface {
     alpha: f32,
     opacity: f32,
     emission: vec3<f32>,
+    occlusion: f32,
     nb: vec3<f32>,
     coat: f32,
     coat_alpha: f32,
@@ -179,7 +215,8 @@ fn surface_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Surface {
     if back {
         ng = -ng;
     }
-    if back && cutting() && (inst.refs.w & CAPPED) != 0u && inst.surface.w >= 1.0 {
+    if back && cutting() && (inst.refs.w & CAPPED) != 0u && inst.surface.w >= 1.0
+        && coverage(inst, base, hit.bary) > 0.999 {
         let cn = normalize(params.clip.xyz);
         let along = dot(d, cn);
         if abs(along) > 1.0e-6 {
@@ -196,6 +233,7 @@ fn surface_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Surface {
         s.alpha = 1.0;
         s.opacity = 1.0;
         s.emission = vec3<f32>(0.0);
+        s.occlusion = 1.0;
         s.nb = s.n;
         s.coat = 0.0;
         s.coat_alpha = 1.0;
@@ -216,7 +254,7 @@ fn surface_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Surface {
         if dot(tx, tx) > 1.0e-12 {
             let t = normalize(tx - n * dot(n, tx));
             let b = cross(n, t) * select(-1.0, 1.0, tw.w >= 0.0);
-            let m = sample_picture(inst.maps.x, at) * 2.0 - 1.0;
+            let m = sample_picture(inst.maps.x, at).rgb * 2.0 - 1.0;
             let k = inst.light.w;
             n = normalize(t * m.x * k + b * m.y * k + n * m.z);
         }
@@ -230,7 +268,7 @@ fn surface_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Surface {
     var albedo = fetch(base, 6u) * w.x + fetch(base + 1u, 6u) * w.y
         + fetch(base + 2u, 6u) * w.z;
     if (inst.refs.w & TEXTURED) != 0u {
-        albedo = to_linear(sample_picture(inst.refs.y, at));
+        albedo = to_linear(sample_picture(inst.refs.y, at).rgb);
     }
     albedo = mix(albedo, inst.tint.rgb, inst.tint.a);
     var metal = inst.surface.z;
@@ -249,6 +287,13 @@ fn surface_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Surface {
     s.alpha = rough * rough;
     s.opacity = inst.surface.w;
     s.emission = inst.light.rgb;
+    if (inst.refs.w & GLOWING) != 0u {
+        s.emission *= to_linear(sample_picture(inst.maps.w, at).rgb);
+    }
+    s.occlusion = 1.0;
+    if (inst.refs.w & OCCLUDED) != 0u {
+        s.occlusion = mix(1.0, sample_picture(inst.maps.z, at).r, inst.cover.z);
+    }
     s.nb = nb;
     s.coat = inst.glass.z;
     s.coat_alpha = max(inst.glass.w * inst.glass.w, 4.0e-4);
@@ -470,7 +515,7 @@ fn direct_sky(s: Surface, v: vec3<f32>, eps: f32, seed: ptr<function, u32>) -> v
     }
     let bp = reflection_pdf(s, lobes(s, v), v, l);
     let weight = smp.w * smp.w / (smp.w * smp.w + bp * bp);
-    return brdf(s, v, l) * sky_radiance(l) * filtered * nl / smp.w * weight;
+    return brdf(s, v, l) * sky_radiance(l) * filtered * nl / smp.w * weight * s.occlusion;
 }
 
 fn backdrop(d: vec3<f32>) -> vec3<f32> {
@@ -649,7 +694,7 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
             if nl <= 0.0 || pdf <= 0.0 || dot(s.ng, l) <= 0.0 {
                 break;
             }
-            through *= brdf(s, v, l) * nl / pdf;
+            through *= brdf(s, v, l) * nl / pdf * s.occlusion;
             last_pdf = pdf;
             straight = false;
         }

@@ -1,6 +1,6 @@
 use super::environment::{Environment, sampling};
 use super::gpu::{COLOUR, DEPTH, SAMPLES, columns, normal_matrix};
-use super::{Cut, Image, Look, Pbr, Placement, Shading, Style, Trace, V3, View, rgb, to_linear};
+use super::{AlphaMode, Cut, Image, Look, Pbr, Placement, Shading, Style, Trace, V3, View, rgb, to_linear};
 use bytemuck::{Pod, Zeroable};
 
 const LEAF: usize = 4;
@@ -174,6 +174,7 @@ pub(super) struct Instance {
     light: [f32; 4],
     glass: [f32; 4],
     maps: [u32; 4],
+    cover: [f32; 4],
 }
 
 const CAPPED: u32 = 1;
@@ -181,6 +182,10 @@ const VISIBLE: u32 = 2;
 const TEXTURED: u32 = 4;
 const NORMAL_MAPPED: u32 = 8;
 const METAL_ROUGH: u32 = 16;
+const OCCLUDED: u32 = 32;
+const GLOWING: u32 = 64;
+const MASKED: u32 = 128;
+const BLENDED: u32 = 256;
 
 fn inverse(m: &Placement) -> [[f32; 4]; 4] {
     let n = normal_matrix(m);
@@ -198,7 +203,7 @@ fn inverse(m: &Placement) -> [[f32; 4]; 4] {
 pub(super) struct Part {
     pub first: u32,
     pub root: u32,
-    pub maps: [Option<usize>; 3],
+    pub maps: [Option<usize>; 5],
     pub shading: Shading,
     pub pbr: Pbr,
 }
@@ -213,14 +218,22 @@ impl Instance {
             [0.0; 4]
         };
         let p = part.pbr;
-        let [texture, normal_map, metal_rough] = part.maps;
+        let [texture, normal_map, metal_rough, occlusion, emission] = part.maps;
+        let (alpha, cutoff) = match p.alpha {
+            AlphaMode::Opaque => (0, 0.0),
+            AlphaMode::Blend => (BLENDED, 0.0),
+            AlphaMode::Mask { cutoff } => (MASKED, cutoff),
+        };
         let f0 = 0.08 * p.specular.clamp(0.0, 2.5);
         let flag = |on: bool, bit: u32| if on { bit } else { 0 };
         let flags = flag(s.capped, CAPPED)
             | flag(look.visible(), VISIBLE)
             | flag(texture.is_some(), TEXTURED)
             | flag(normal_map.is_some(), NORMAL_MAPPED)
-            | flag(metal_rough.is_some(), METAL_ROUGH);
+            | flag(metal_rough.is_some(), METAL_ROUGH)
+            | flag(occlusion.is_some(), OCCLUDED)
+            | flag(emission.is_some(), GLOWING)
+            | alpha;
         let index = |m: Option<usize>| m.unwrap_or(0) as u32;
         Instance {
             world: columns(&look.placement),
@@ -241,7 +254,8 @@ impl Instance {
                 p.clearcoat.clamp(0.0, 1.0),
                 p.clearcoat_roughness.clamp(0.0, 1.0),
             ],
-            maps: [index(normal_map), index(metal_rough), 0, 0],
+            maps: [index(normal_map), index(metal_rough), index(occlusion), index(emission)],
+            cover: [p.base_alpha, cutoff, p.occlusion_strength, 0.0],
         }
     }
 }
@@ -471,7 +485,7 @@ pub(super) struct Traced {
 pub(super) struct Piece<'a> {
     pub first: u32,
     pub count: u32,
-    pub maps: [Option<usize>; 3],
+    pub maps: [Option<usize>; 5],
     pub shading: Shading,
     pub pbr: Pbr,
     pub triangles: &'a [[V3; 3]],

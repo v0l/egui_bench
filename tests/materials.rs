@@ -1,6 +1,6 @@
 use egui::{Color32, ColorImage, Pos2, Rect, Vec2};
 use egui_bench::viewer3d::{
-    self, Camera, Environment, EnvironmentLight, Image, Light, Lighting, Material, Pbr, Projector,
+    self, AlphaMode, Camera, Environment, EnvironmentLight, Image, Light, Lighting, Material, Pbr, Projector,
     Scene, Shading, Surface, Trace, V3, Viewer,
 };
 use egui_kittest::Harness;
@@ -20,6 +20,9 @@ enum Kind {
     Lacquer,
     Mirror,
     Brushed,
+    Glow,
+    Masked,
+    Blended,
 }
 
 impl Material for Kind {
@@ -31,6 +34,9 @@ impl Material for Kind {
         match self {
             Kind::Matte => Pbr { specular: 0.0, roughness: 1.0, ..Pbr::default() },
             Kind::Lamp => Pbr { emission: [6.0, 6.0, 6.0], ..Pbr::default() },
+            Kind::Glow => Pbr { emission: [1.0; 3], ..Kind::Matte.pbr() },
+            Kind::Masked => Pbr { alpha: AlphaMode::Mask { cutoff: 0.5 }, ..Kind::Matte.pbr() },
+            Kind::Blended => Pbr { alpha: AlphaMode::Blend, ..Kind::Matte.pbr() },
             Kind::Glass => Pbr { transmission: 1.0, roughness: 0.02, ior: 1.5, ..Pbr::default() },
             Kind::Lacquer => Pbr { clearcoat: 1.0, clearcoat_roughness: 0.1, ..Pbr::default() },
             Kind::Mirror => Pbr { metallic: 1.0, roughness: 0.05, ..Pbr::default() },
@@ -341,4 +347,168 @@ fn both_tracers_agree_on_maps_coats_lamps_and_the_studio() {
     let compute = traced(&viewer, 64, 3);
     let (mean, _) = difference(&hardware, &compute);
     assert!(mean < 1.5, "mean difference {mean}");
+}
+
+fn sheet(z: f32, half: f32, colour: V3, material: Kind) -> Surface<Kind> {
+    let corner = |u: f32, v: f32| [(u * 2.0 - 1.0) * half, (v * 2.0 - 1.0) * half, z];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    Surface {
+        positions: uvs.map(|[u, v]| corner(u, v)).to_vec(),
+        normals: vec![[0.0, 0.0, 1.0]; 6],
+        uvs: uvs.to_vec(),
+        colour,
+        material,
+        ..Default::default()
+    }
+}
+
+fn halves(left: [u8; 4], right: [u8; 4]) -> Image {
+    let rgba = (0..64).flat_map(|i| if i % 8 < 4 { left } else { right }).collect();
+    Image { width: 8, height: 8, rgba }
+}
+
+fn each_tracer(check: impl Fn(&str)) {
+    let _gpu = serial();
+    for (hardware, name) in [(false, "compute"), (true, "ray query")] {
+        if device(hardware).is_some() {
+            eprintln!("tracing with {name}");
+            check(name);
+        }
+    }
+}
+
+fn seen(viewer: &Viewer<Kind>, image: &ColorImage, at: V3) -> [i32; 3] {
+    let at = Projector::new(viewer.scene(), &top(), rect()).project(at).unwrap();
+    let p = pixel(image, at);
+    [p.r(), p.g(), p.b()].map(i32::from)
+}
+
+fn near(a: [i32; 3], b: [i32; 3], most: i32) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() <= most)
+}
+
+fn encoded(linear: f32) -> i32 {
+    (to_srgb(linear) * 255.0).round() as i32
+}
+
+fn decoded(byte: i32) -> f32 {
+    let c = byte as f32 / 255.0;
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+
+#[test]
+fn a_traced_glow_shines_only_where_its_map_does() {
+    each_tracer(|name| {
+        let mut plate = sheet(0.0, 1.0, [0.0; 3], Kind::Glow);
+        plate.emission_map = Some(0);
+        let images = vec![halves([0, 188, 0, 255], [0, 0, 0, 255])];
+        let scene =
+            Arc::new(Scene { surfaces: vec![plate], images, radius: 1.5, ..Default::default() });
+        let viewer = Viewer::new(scene, top()).lighting(dark());
+        let image = traced(&viewer, 32, 2);
+        let on = seen(&viewer, &image, [-0.5, 0.0, 0.0]);
+        let off = seen(&viewer, &image, [0.5, 0.0, 0.0]);
+        assert!(near(on, [0, 188, 0], 3), "{name}: glowing half {on:?}");
+        assert!(near(off, [0; 3], 3), "{name}: dark half {off:?}");
+    });
+}
+
+#[test]
+fn a_traced_occlusion_map_dims_the_sky_and_not_the_lamps() {
+    each_tracer(|name| {
+        let mut plate = sheet(0.0, 1.0, [0.5; 3], Kind::Matte);
+        plate.occlusion_map = Some(0);
+        let images = vec![halves([255; 4], [128, 255, 255, 255])];
+        let scene =
+            Arc::new(Scene { surfaces: vec![plate], images, radius: 1.5, ..Default::default() });
+        let sky = Environment::new(32, 16, vec![[1.0; 3]; 32 * 16]);
+        let light = EnvironmentLight { backdrop: false, ..EnvironmentLight::new(Arc::new(sky)) };
+        let base = Viewer::new(scene, top());
+        let sides = |viewer: Viewer<Kind>| {
+            let image = traced(&viewer, 256, 2);
+            [-0.5, 0.5].map(|x| seen(&viewer, &image, [x, 0.0, 0.0]))
+        };
+        let dimmed = |open: [i32; 3]| open.map(|c| encoded(decoded(c) * 128.0 / 255.0));
+        let ambient = Lighting { ambient: 1.0, ..dark() };
+        for (what, viewer) in [
+            ("sky map", base.clone().lighting(dark()).environment(Some(light))),
+            ("ambient", base.clone().lighting(ambient)),
+        ] {
+            let [open, shut] = sides(viewer);
+            assert!(open[0] > 40, "{name} {what}: open {open:?}");
+            assert!(near(shut, dimmed(open), 4), "{name} {what}: {shut:?} beside {open:?}");
+        }
+        let [open, shut] = sides(base.lighting(Lighting { key: Light::KEY, ..dark() }));
+        assert!(open[0] > 40 && near(open, shut, 2), "{name} lamp: {open:?} {shut:?}");
+    });
+}
+
+fn covered(cover: Option<(Kind, [u8; 2])>) -> Viewer<Kind> {
+    let mut scene = Scene { radius: 2.2, ..Default::default() };
+    scene.surfaces.push(sheet(0.0, 2.0, [0.2, 0.3, 0.9], Kind::Matte));
+    if let Some((kind, [left, right])) = cover {
+        let mut front = sheet(1.0, 0.8, [1.0; 3], kind);
+        front.texture = Some(0);
+        front.group = 1;
+        scene.surfaces.push(front);
+        scene.images.push(halves([220, 60, 30, left], [220, 60, 30, right]));
+    }
+    let slanted = Light {
+        azimuth: std::f32::consts::FRAC_PI_2,
+        elevation: std::f32::consts::FRAC_PI_4,
+        spread: 0.0,
+        ..Light::KEY
+    };
+    Viewer::new(Arc::new(scene), top()).lighting(Lighting { key: slanted, ..dark() })
+}
+
+fn fronts_then_shadows(cover: Option<(Kind, [u8; 2])>) -> [[i32; 3]; 4] {
+    let viewer = covered(cover);
+    let image = traced(&viewer, 512, 1);
+    [[-0.4, 0.0, 1.0], [0.4, 0.0, 1.0], [-0.4, -1.4, 0.0], [0.4, -1.4, 0.0]]
+        .map(|at| seen(&viewer, &image, at))
+}
+
+#[test]
+fn a_traced_mask_opens_holes_for_the_eye_and_the_light() {
+    each_tracer(|name| {
+        let none = fronts_then_shadows(None);
+        let solid = fronts_then_shadows(Some((Kind::Matte, [0, 0])));
+        for i in 0..4 {
+            assert!(!near(none[i], solid[i], 40), "{name} {i}: {none:?} {solid:?}");
+        }
+        for alpha in [[127, 128], [0, 255]] {
+            let cut = fronts_then_shadows(Some((Kind::Masked, alpha)));
+            let want = [none[0], solid[1], none[2], solid[3]];
+            for (got, want) in cut.into_iter().zip(want) {
+                assert!(near(got, want, 12), "{name} {alpha:?}: {got:?}, want {want:?}");
+            }
+        }
+    });
+}
+
+#[test]
+fn a_traced_blend_mixes_what_is_behind_it_and_thins_its_shadow() {
+    each_tracer(|name| {
+        let none = fronts_then_shadows(None);
+        let solid = fronts_then_shadows(Some((Kind::Matte, [255, 255])));
+        for alpha in [[0, 255], [64, 160]] {
+            let mixed = fronts_then_shadows(Some((Kind::Blended, alpha)));
+            for (i, got) in mixed.into_iter().enumerate().skip(2) {
+                let a = alpha[i % 2] as f32 / 255.0;
+                let want = [0, 1, 2].map(|k| {
+                    encoded(decoded(solid[i][k]) * a + decoded(none[i][k]) * (1.0 - a))
+                });
+                assert!(near(got, want, 14), "{name} {alpha:?} {i}: {got:?}, want {want:?}");
+            }
+            for (i, got) in mixed.into_iter().enumerate().take(2) {
+                let a = alpha[i] as f32 / 255.0;
+                let red = encoded(decoded(solid[i][0]) * a);
+                assert!(got[0] >= red - 14, "{name} {alpha:?} {i}: {got:?}, red {red}");
+                assert!(a > 0.0 || near(got, none[i], 14), "{name}: {got:?} {none:?}");
+                assert!(a < 1.0 || near(got, solid[i], 14), "{name}: {got:?} {solid:?}");
+                assert!(a == 0.0 || a == 1.0 || got[2] > solid[i][2] + 10, "{name}: {got:?}");
+            }
+        }
+    });
 }

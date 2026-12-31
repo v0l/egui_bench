@@ -805,7 +805,13 @@ fn trace_scene<M: Material>(
         .map(|(b, triangles)| Piece {
             first: b.first,
             count: b.count,
-            maps: [b.texture, b.normal_map, b.metal_rough_map],
+            maps: [
+                b.texture,
+                b.normal_map,
+                b.metal_rough_map,
+                b.occlusion_map,
+                b.emission_map,
+            ],
             shading: b.shading,
             pbr: b.pbr,
             triangles,

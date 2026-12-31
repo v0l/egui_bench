@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The `viewer3d` tracer draws occlusion and emission maps and masked and blended material alpha. UV transforms and explicit mip chains are still GPU raster only.
+
 ## 0.11.0
 
 - Breaking: `viewer3d` struct literals need the new fields. `Pbr` has `uv_transform`, `alpha`, `base_alpha` and `occlusion_strength`, `Surface` has `occlusion_map` and `emission_map`, and `Scene` has `explicit_images`. The defaults draw as before.

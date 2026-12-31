@@ -7,7 +7,7 @@ fn trace_ray(o: vec3<f32>, d: vec3<f32>, tmin: f32, tmax: f32, first_hit: bool, 
     while rayQueryProceed(&rq) {
         visits += 1u;
         let c = rayQueryGetCandidateIntersection(&rq);
-        if c.kind == RAY_QUERY_INTERSECTION_TRIANGLE && accept(o, d, c.t, c.instance_custom_data, c.primitive_index, first_hit) {
+        if c.kind == RAY_QUERY_INTERSECTION_TRIANGLE && accept(o, d, c.t, c.instance_custom_data, c.primitive_index, c.barycentrics, first_hit, seed) {
             rayQueryConfirmIntersection(&rq);
             if first_hit {
                 rayQueryTerminate(&rq);

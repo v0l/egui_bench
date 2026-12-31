@@ -1088,16 +1088,10 @@ impl<M: Material> Viewer<M> {
             if !gpu::installed() { return Some("UV transform requires GPU raster preview"); }
         }
         if self.scene.uses_extra_maps() {
-            if self.mode == RenderMode::Traversal || (self.mode == RenderMode::Shaded && self.trace.is_some()) {
-                return Some("occlusion/emission maps do not support tracing preview");
-            }
-            if !gpu::installed() { return Some("occlusion/emission maps require GPU raster preview"); }
+            if !gpu::installed() { return Some("occlusion/emission maps require GPU preview"); }
         }
         if self.scene.uses_material_alpha() {
-            if self.mode == RenderMode::Traversal || (self.mode == RenderMode::Shaded && self.trace.is_some()) {
-                return Some("material alpha does not support tracing preview");
-            }
-            if !gpu::installed() { return Some("material alpha requires GPU raster preview"); }
+            if !gpu::installed() { return Some("material alpha requires GPU preview"); }
         }
         if !self.scene.explicit_images.is_empty() &&
             (self.mode == RenderMode::Traversal || (self.mode == RenderMode::Shaded && self.trace.is_some())) {
@@ -1125,9 +1119,9 @@ impl<M: Material> Viewer<M> {
 
     pub fn render_soft(&self, width: usize, height: usize) -> ColorImage {
         assert!(!self.scene.uses_uv_transform(), "UV transform requires GPU raster preview");
-        assert!(!self.scene.uses_material_alpha(), "material alpha requires GPU raster preview");
+        assert!(!self.scene.uses_material_alpha(), "material alpha requires GPU preview");
         assert!(self.scene.explicit_images.is_empty(), "explicit mip images require GPU raster preview");
-        assert!(!self.scene.uses_extra_maps(), "occlusion/emission maps require GPU raster preview");
+        assert!(!self.scene.uses_extra_maps(), "occlusion/emission maps require GPU preview");
         soft::render(self, width, height)
     }
 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The `gpu` feature: `gpu::run` opens an eframe window that survives a full or lost GPU by rebuilding it, then trying the software adapter, then returning an error.
 - The `viewer3d` tracer draws occlusion and emission maps and masked and blended material alpha. UV transforms and explicit mip chains are still GPU raster only.
 
 ## 0.11.0

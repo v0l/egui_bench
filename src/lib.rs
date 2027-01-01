@@ -6,6 +6,8 @@ pub mod chat;
 pub mod comb;
 pub mod drop;
 pub mod form;
+#[cfg(all(feature = "gpu", not(any(target_arch = "wasm32", target_os = "android"))))]
+pub mod gpu;
 pub mod key;
 #[cfg(feature = "markdown")]
 pub mod markdown;
